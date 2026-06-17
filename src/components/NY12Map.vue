@@ -26,6 +26,9 @@
       <label :class="{ active: layer === 'male_unaff_over50' }" @click="setLayer('male_unaff_over50')">
         <span class="swatch male-unaff-over50-swatch"></span> Male unaffiliated voters 50+ (% of voters)
       </label>
+      <label :class="{ active: layer === 'arab_unaff_over50' }" @click="setLayer('arab_unaff_over50')">
+        <span class="swatch arab-unaff-over50-swatch"></span> Arab-speaking male unaffiliated voters 50+ (% of voters)
+      </label>
     </div>
 
     <div id="ny-map" ref="mapEl"></div>
@@ -37,6 +40,7 @@
          : layer === 'democrat'           ? '% Registered Democrat'
          : layer === 'republican'         ? '% Registered Republican'
          : layer === 'male_unaff_over50'  ? '% Male unaffiliated, age 50+'
+         : layer === 'arab_unaff_over50'  ? '% Arab-speaking male unaffiliated, age 50+'
          :                                  '% Unaffiliated' }}
       </div>
       <div class="legend-scale">
@@ -49,6 +53,7 @@
         {{ layer === 'hispanic'          ? 'Source: ACS 2023 5-yr, Census tracts within NY-12'
          : layer === 'young'             ? 'Source: ACS 2023 5-yr, voting-age pop.'
          : layer === 'male_unaff_over50' ? 'Source: NY BOE enrollment by gender/age (placeholder data)'
+         : layer === 'arab_unaff_over50' ? 'Source: ACS Arabic-speaking pop. × BOE enrollment (placeholder data)'
          :                                 'Source: NY Board of Elections enrollment by Assembly District' }}
       </div>
     </div>
@@ -60,7 +65,7 @@ import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 
-type LayerName = 'district' | 'hispanic' | 'young' | 'democrat' | 'unaffiliated' | 'republican' | 'male_unaff_over50'
+type LayerName = 'district' | 'hispanic' | 'young' | 'democrat' | 'unaffiliated' | 'republican' | 'male_unaff_over50' | 'arab_unaff_over50'
 
 const mapEl = ref<HTMLElement | null>(null)
 const loading = ref(true)
@@ -75,6 +80,7 @@ let democratLayer: L.GeoJSON | null = null
 let unaffiliatedLayer: L.GeoJSON | null = null
 let republicanLayer: L.GeoJSON | null = null
 let maleUnaffOver50Layer: L.GeoJSON | null = null
+let arabUnaffOver50Layer: L.GeoJSON | null = null
 let demoData: any = null
 let voterData: any = null
 
@@ -99,6 +105,9 @@ const repColors = ['#fee5d9', '#fcbba1', '#fc9272', '#fb6a4a', '#cb181d']
 const maleUnaffOver50Breaks = [0, 3.0, 3.5, 4.0, 4.5, 100]
 const maleUnaffOver50Colors = ['#f2f0f7', '#cbc9e2', '#9e9ac8', '#756bb1', '#54278f']
 
+const arabUnaffOver50Breaks = [0, 0.15, 0.18, 0.21, 0.24, 100]
+const arabUnaffOver50Colors = ['#f0f9e8', '#bae4bc', '#7bccc4', '#43a2ca', '#0868ac']
+
 function colorFor(value: number, breaks: number[], colors: string[]): string {
   for (let i = 0; i < breaks.length - 1; i++) {
     if (value < breaks[i + 1]) return colors[i]
@@ -113,6 +122,7 @@ const activeLegend = computed(() => {
     : layer.value === 'democrat'          ? [demBreaks,              demColors]
     : layer.value === 'republican'        ? [repBreaks,              repColors]
     : layer.value === 'male_unaff_over50' ? [maleUnaffOver50Breaks,  maleUnaffOver50Colors]
+    : layer.value === 'arab_unaff_over50' ? [arabUnaffOver50Breaks,  arabUnaffOver50Colors]
     :                                       [unaffBreaks,            unaffColors]
   return colors.map((c, i) => ({
     color: c,
@@ -246,6 +256,27 @@ function buildDemoLayers() {
         )
       },
     })
+
+    arabUnaffOver50Layer = L.geoJSON(voterData, {
+      style: (f) => ({
+        fillColor: f?.properties.pct_arab_unaff_over50 != null
+          ? colorFor(f.properties.pct_arab_unaff_over50, arabUnaffOver50Breaks, arabUnaffOver50Colors)
+          : '#ccc',
+        fillOpacity: 0.75,
+        color: '#666',
+        weight: 0.5,
+      }),
+      onEachFeature: (f, l) => {
+        const p = f.properties
+        l.bindTooltip(
+          `<strong>AD-${p.ad_number} ${p.ad_name}</strong><br>` +
+          (p.pct_arab_unaff_over50 != null
+            ? `Arab-speaking male unaffiliated voters 50+: <b>${p.pct_arab_unaff_over50}%</b>`
+            : 'No data'),
+          { sticky: true }
+        )
+      },
+    })
   }
 }
 
@@ -258,6 +289,7 @@ function setLayer(name: LayerName) {
   unaffiliatedLayer?.remove()
   republicanLayer?.remove()
   maleUnaffOver50Layer?.remove()
+  arabUnaffOver50Layer?.remove()
   districtLayer?.remove()
 
   if (name === 'district') {
@@ -279,6 +311,9 @@ function setLayer(name: LayerName) {
     districtLayer?.addTo(map)
   } else if (name === 'male_unaff_over50') {
     maleUnaffOver50Layer?.addTo(map)
+    districtLayer?.addTo(map)
+  } else if (name === 'arab_unaff_over50') {
+    arabUnaffOver50Layer?.addTo(map)
     districtLayer?.addTo(map)
   }
 }
@@ -390,6 +425,7 @@ onUnmounted(() => {
 .unaffiliated-swatch       { background: #fd8d3c; }
 .republican-swatch         { background: #fb6a4a; }
 .male-unaff-over50-swatch  { background: #756bb1; }
+.arab-unaff-over50-swatch  { background: #43a2ca; }
 
 #ny-map {
   width: 700px;
